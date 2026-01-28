@@ -1,0 +1,189 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transactions     Transaction[]
+  recurringRules   RecurringRule[]
+  ingestionJobs    IngestionJob[]
+  categories       Category[]      @relation("UserCategories")
+  rules            Rule[]
+
+  @@map("users")
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  userId      String?
+  name        String
+  description String?
+  color       String?
+  icon        String?
+  parentId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  parent         Category?        @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children       Category[]       @relation("CategoryHierarchy")
+  transactions   Transaction[]
+  rules          Rule[]
+  recurringRules RecurringRule[]
+  user           User?            @relation("UserCategories", fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("categories")
+}
+
+model Transaction {
+  id            String            @id @default(uuid())
+  userId        String
+  type          TransactionType
+  amountCents   Int
+  date          DateTime
+  description   String?
+  merchant      String?
+  categoryId    String?
+  source        TransactionSource
+  attachmentId  String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category?   @relation(fields: [categoryId], references: [id])
+  attachment Attachment? @relation(fields: [attachmentId], references: [id])
+
+  @@index([userId])
+  @@index([userId, date])
+  @@index([userId, categoryId])
+  @@index([userId, type])
+  @@map("transactions")
+}
+
+model RecurringRule {
+  id          String            @id @default(uuid())
+  userId      String
+  amountCents Int
+  interval    RecurringInterval
+  nextRunAt   DateTime
+  categoryId  String?
+  description String?
+  merchant    String?
+  enabled     Boolean           @default(true)
+  lastRunAt   DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id])
+
+  @@index([userId])
+  @@index([userId, nextRunAt])
+  @@map("recurring_rules")
+}
+
+model Attachment {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  url       String?
+  mimeType  String
+  sizeBytes Int
+  hash      String   @unique
+  userId    String
+  createdAt DateTime @default(now())
+
+  transactions   Transaction[]
+  ingestionJobs  IngestionJob[]
+
+  @@index([userId])
+  @@index([hash])
+  @@map("attachments")
+}
+
+model IngestionJob {
+  id            String            @id @default(uuid())
+  userId        String
+  attachmentId  String
+  status        IngestionStatus
+  extractedJson Json?
+  rawText       String?
+  confidence    Float?
+  errorMessage  String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  processedAt   DateTime?
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attachment Attachment @relation(fields: [attachmentId], references: [id])
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([status])
+  @@map("ingestion_jobs")
+}
+
+model Rule {
+  id        String     @id @default(uuid())
+  userId    String
+  matchType MatchType
+  pattern   String
+  categoryId String
+  priority  Int        @default(0)
+  enabled   Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id])
+
+  @@index([userId])
+  @@index([userId, enabled, priority])
+  @@map("rules")
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionSource {
+  MANUAL
+  RECURRING
+  AI_SCAN
+}
+
+enum RecurringInterval {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum IngestionStatus {
+  PENDING
+  PROCESSING
+  NEEDS_REVIEW
+  AUTO_APPROVED
+  CONFIRMED
+  ERROR
+}
+
+enum MatchType {
+  CONTAINS
+  REGEX
+  EXACT
+}
