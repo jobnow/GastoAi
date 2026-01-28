@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { IUserRepository } from '../../auth/domain/repositories/user.repository.interface';
+import { IUserRepository } from '@/modules/auth/domain/repositories/user.repository.interface';
 
 @Injectable()
 export class UsersService {
